@@ -1,0 +1,991 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Nodriza – Diagrama de interrelación</title>
+<style>
+:root{ --bg:#0f172a; --panel:#111827; --muted:#94a3b8; --text:#e5e7eb; --accent:#38bdf8; }
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,Segoe UI,Roboto,Ubuntu,Cantarell,Noto Sans,sans-serif;background:linear-gradient(120deg,#0f172a,#0b1020);color:var(--text)}
+header{padding:20px 24px 0}
+main{display:grid;grid-template-columns:420px 1fr;gap:16px;padding:16px 24px 32px}
+h1{margin:0 0 6px;font-size:26px}
+h2{margin:0 0 10px;font-size:18px}
+p,small{color:var(--muted)}
+.panel{background:var(--panel);border:1px solid #1f2937;border-radius:14px;padding:14px}
+.row{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.row input[type="text"]{flex:1;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;color:var(--text)}
+select{padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;color:var(--text)}
+textarea{width:100%;min-height:70px;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;color:var(--text);resize:vertical}
+button{border:0;padding:10px 14px;border-radius:10px;background:var(--accent);color:#001018;cursor:pointer;font-weight:600}
+button.ghost{background:#22d3ee;color:#05222a}
+button.warn{background:#ef4444;color:#190404}
+.toggle{background:#0b1220;color:#cbd5e1;border:1px solid #1f2937}
+.toggle.on{background:#34d399;color:#052a20;border-color:#065f46}
+.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{color:#94a3b8;font-size:12px}
+#legend{display:flex;gap:12px;color:var(--muted);margin:6px 0 10px;flex-wrap:wrap}
+#graph{width:100%;height:80vh;border:1px dashed #334155;border-radius:10px;background:#0a0f1b}
+#lista{max-height:220px;overflow:auto;margin:0;padding:0;list-style:none}
+#lista li{display:flex;align-items:center;gap:8px;justify-content:space-between;padding:6px 8px;border-bottom:1px solid #1f2937;color:#cbd5e1}
+.table{width:100%;border-collapse:collapse;font-size:14px}
+.table th,.table td{border-bottom:1px solid #1f2937;padding:8px;text-align:left}
+.status{font-size:12px;color:#cbd5e1;background:#0b1220;border:1px solid #1f2937;border-radius:999px;padding:4px 8px}
+.tempLine{pointer-events:none}
+.input-file{display:none}
+label.file{background:#0b1220;border:1px solid #1f2937;color:#cbd5e1;padding:10px 14px;border-radius:10px;cursor:pointer}
+.selected circle{stroke:#22d3ee !important;stroke-width:3.5 !important}
+.selectedLink{stroke:#22d3ee !important;stroke-width:2.6 !important}
+@media (max-width: 980px){ main{grid-template-columns:1fr} }
+.badge{font-size:11px;color:#0b1220;background:#a5f3fc;border-radius:7px;padding:2px 6px;margin-left:6px}
+.legend-pill{display:inline-flex;align-items:center;gap:6px;padding:2px 8px;border-radius:999px;border:1px solid #1f2937}
+.color-dot{width:10px;height:10px;border-radius:50%}
+
+/* modal simple */
+.modal{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.45);z-index:9999}
+.modal.open{display:flex}
+.modal-card{background:#0b1220;border:1px solid #1f2937;border-radius:14px;padding:16px;min-width:320px;max-width:90%}
+.modal-card h3{margin:0 0 10px;font-size:18px}
+.modal-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.modal select{width:100%;padding:10px 12px;background:#0b1220;border:1px solid #1f2937;border-radius:10px;color:#e5e7eb}
+</style>
+</head>
+<body>
+<header>
+  <h1>Nodriza – Diagrama de interrelación</h1>
+  <p>inserta causas  asigna prioridad  conecta  borra con Supr  deshacer ctrl z  rehacer ctrl y</p>
+</header>
+
+<!-- Panel de diagnóstico -->
+<div class="panel" style="margin:0 24px 8px">
+  <b>estado</b>:
+  <span id="diagText">inicializando…</span>
+  <div style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">
+    <button id="btnPing" class="ghost">probar escritura en nube</button>
+    <button id="btnLeer" class="ghost">leer problema</button>
+  </div>
+  <small class="hint">si ves permission_denied revisa Realtime Database Rules y Auth anónima</small>
+</div>
+
+<main>
+  <section class="panel">
+    <h2>Captura</h2>
+
+    <div class="row" style="flex-direction:column;align-items:stretch">
+      <label for="problem">problema central</label>
+      <textarea id="problem" placeholder="describe el problema principal"></textarea>
+      <small class="hint">solo el admin puede cambiarlo</small>
+    </div>
+
+    <div class="row">
+      <label style="min-width:90px">tu nombre</label>
+      <input type="text" id="user" placeholder="opcional">
+    </div>
+
+    <div class="row">
+      <label><input type="checkbox" id="cloudSync" checked> guardar en la nube</label>
+      <span id="lockBadge" class="status">capturas: abiertas</span>
+    </div>
+    <div class="actions">
+      <button type="button" id="btnAdminClaim" class="ghost">soy el admin</button>
+      <button type="button" id="btnToggleLock" class="warn" style="display:none">cerrar capturas</button>
+    </div>
+    <small class="hint">el admin reclama control y puede cerrar/abrir capturas</small>
+
+    <!-- Captura de causa + prioridad -->
+    <div class="row" style="margin-top:10px">
+      <input type="text" id="causeInput" placeholder="escribe una causa">
+      <select id="selPrio" title="prioridad 1..5">
+        <option value="1">prio 1</option>
+        <option value="2">prio 2</option>
+        <option value="3" selected>prio 3</option>
+        <option value="4">prio 4</option>
+        <option value="5">prio 5</option>
+      </select>
+      <button type="button" id="btnInsert" class="ghost">insertar</button>
+    </div>
+    <small class="hint">cada usuario puede insertar hasta 5 causas • se guarda la prioridad</small>
+
+    <div class="actions" style="margin-top:12px">
+      <button type="button" id="btnConnect" class="toggle" title="conectar dos nodos de causa">conectar nodos</button>
+      <span id="connectStatus" class="status">modo conectar: apagado</span>
+      <!-- NUEVO: botones de borrado -->
+      <button type="button" id="btnDelNode" class="warn" title="borrar nodo seleccionado">borrar nodo</button>
+      <button type="button" id="btnDelLink" class="warn" title="borrar conexión seleccionada">borrar conexión</button>
+      <!-- FIN NUEVO -->
+    </div>
+
+    <h2 style="margin-top:16px">Exportar e importar</h2>
+    <div class="actions">
+      <button id="btnExport" class="ghost">exportar json</button>
+      <button id="btnExcel" class="ghost">descargar excel</button>
+      <input type="file" id="fileImport" class="input-file" accept="application/json">
+      <label for="fileImport" class="file">importar json</label>
+      <button id="btnClear" class="warn">limpiar datos (local)</button>
+    </div>
+
+    <h2 style="margin-top:16px">Vista</h2>
+    <div class="row">
+      <label><input type="checkbox" id="focusMode" checked> modo foco</label>
+    </div>
+    <div class="row">
+      <label style="min-width:160px">número de causas</label>
+      <input type="range" id="topN" min="1" max="200" value="200" />
+      <small id="topNLabel" class="hint">200 causas</small>
+    </div>
+    <div class="row">
+      <label style="min-width:160px">distancia enlaces</label>
+      <input type="range" id="rngLink" min="80" max="260" value="150" />
+    </div>
+
+    <h2>Leyenda prioridades</h2>
+    <div id="legendPrio" class="actions">
+      <span class="legend-pill"><span class="color-dot" style="background:#9CA3AF"></span>1</span>
+      <span class="legend-pill"><span class="color-dot" style="background:#93c5fd"></span>2</span>
+      <span class="legend-pill"><span class="color-dot" style="background:#38bdf8"></span>3</span>
+      <span class="legend-pill"><span class="color-dot" style="background:#22d3ee"></span>4</span>
+      <span class="legend-pill"><span class="color-dot" style="background:#06b6d4"></span>5</span>
+    </div>
+
+    <h2>Entradas recientes</h2>
+    <ul id="lista"></ul>
+
+    <h2>Top causas</h2>
+    <table class="table" id="topTable">
+      <thead><tr><th>#</th><th>causa</th><th>freq</th><th>prio</th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+
+  <section class="panel">
+    <h2>Diagrama</h2>
+    <div id="legend">
+      <span>• nodo central = problema</span>
+      <span>• tamaño ≈ frecuencia × prioridad</span>
+      <span>• color por prioridad promedio</span>
+      <span>• clic derecho o Supr para borrar</span>
+      <span>• ctrl z deshacer  ctrl y rehacer</span>
+    </div>
+    <svg id="graph"></svg>
+  </section>
+</main>
+
+<footer><small>usa exportar para compartir avances</small></footer>
+
+<!-- MODAL: seleccionar nodo destino -->
+<div id="linkModal" class="modal" aria-hidden="true">
+  <div class="modal-card">
+    <h3>¿A qué nodo pertenece esta causa?</h3>
+    <p class="hint" style="margin:0 0 8px">
+      si la prioridad es menor a 5, debes enlazarla a otro nodo
+    </p>
+    <select id="linkTargetSelect"></select>
+    <div class="modal-actions">
+      <button id="btnCancelLink" class="warn">cancelar</button>
+      <button id="btnConfirmLink" class="ghost">enlazar</button>
+    </div>
+  </div>
+</div>
+
+<!-- libs -->
+<script src="https://d3js.org/d3.v7.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+
+<!-- FIREBASE (SDK modular) -->
+<script type="module">
+  import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-app.js";
+  import { getDatabase, ref, onValue, get, set, push, remove } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-database.js";
+  import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.13.1/firebase-auth.js";
+
+  // PON TUS LLAVES REALES AQUÍ
+  const firebaseConfig = {
+    apiKey: "TU_API_KEY",
+    authDomain: "nodriza-diagrama.firebaseapp.com",
+    databaseURL: "https://nodriza-diagrama-default-rtdb.firebaseio.com",
+    projectId: "nodriza-diagrama",
+    storageBucket: "nodriza-diagrama.appspot.com",
+    messagingSenderId: "TU_SENDER_ID",
+    appId: "TU_APP_ID"
+  };
+
+  let app, db, auth;
+  try{
+    app = initializeApp(firebaseConfig);
+    db = getDatabase(app);
+    auth = getAuth(app);
+  }catch(e){
+    console.warn('Firebase no inicializado', e?.message||e);
+  }
+
+  const ROOM = new URLSearchParams(location.search).get('room') || 'global';
+  const base = (p) => ref(db, `rooms/${ROOM}/${p}`);
+
+  window.NODRIZA_FB = (db && auth) ? {
+    db, auth, base, onValue, get, set, push, remove, signInAnonymously, onAuthStateChanged
+  } : null;
+</script>
+
+<!-- APP -->
+<script>
+/* ===== utilidades y estado local ===== */
+const KEY = 'nodriza_v12'; // bump por nuevo campo priority
+function deepClone(o){ return JSON.parse(JSON.stringify(o)); }
+function norm(s){ return String(s||'').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/\s+/g,' '); }
+function debounce(fn,ms){ let t; return (...a)=>{ clearTimeout(t); t=setTimeout(()=>fn(...a),ms); }; }
+function loadDB(){ try{ const r=localStorage.getItem(KEY); return r?JSON.parse(r):{problem:'',causes:[],links:[]}; }catch{ return {problem:'',causes:[],links:[]}; } }
+function saveDB(db){ localStorage.setItem(KEY, JSON.stringify(db)); }
+
+/* ===== refs UI ===== */
+const ui = {
+  problem: document.getElementById('problem'),
+  user: document.getElementById('user'),
+  causeInput: document.getElementById('causeInput'),
+  selPrio: document.getElementById('selPrio'),
+  btnInsert: document.getElementById('btnInsert'),
+  btnExport: document.getElementById('btnExport'),
+  btnExcel: document.getElementById('btnExcel'),
+  fileImport: document.getElementById('fileImport'),
+  btnClear: document.getElementById('btnClear'),
+  focusMode: document.getElementById('focusMode'),
+  topN: document.getElementById('topN'),
+  topNLabel: document.getElementById('topNLabel'),
+  rngLink: document.getElementById('rngLink'),
+  lista: document.getElementById('lista'),
+  topTableBody: document.querySelector('#topTable tbody'),
+  btnConnect: document.getElementById('btnConnect'),
+  connectStatus: document.getElementById('connectStatus'),
+  svg: d3.select('#graph'),
+  btnAdminClaim: document.getElementById('btnAdminClaim'),
+  btnToggleLock: document.getElementById('btnToggleLock'),
+  cloudSync: document.getElementById('cloudSync'),
+  lockBadge: document.getElementById('lockBadge'),
+  // modal
+  linkModal: document.getElementById('linkModal'),
+  linkTargetSelect: document.getElementById('linkTargetSelect'),
+  btnCancelLink: document.getElementById('btnCancelLink'),
+  btnConfirmLink: document.getElementById('btnConfirmLink'),
+  // NUEVO: botones de borrado
+  btnDelNode: document.getElementById('btnDelNode'),
+  btnDelLink: document.getElementById('btnDelLink')
+};
+
+/* ===== Firebase bridge ===== */
+const FB = window.NODRIZA_FB || null;
+let UID = null, ADMIN_UID = null, LOCKED = false;
+
+/* ===== diagnóstico ===== */
+const diag = document.getElementById('diagText');
+const btnPing = document.getElementById('btnPing');
+const btnLeer = document.getElementById('btnLeer');
+function setBadge(txt, danger=false){
+  if(diag){ diag.textContent = txt; diag.style.color = danger ? '#fca5a5' : '#cbd5e1'; }
+}
+
+/* ===== auth y listeners ===== */
+if(!FB){
+  setBadge('modo local: Firebase no inicializado', true);
+} else {
+  setBadge('Firebase cargado, iniciando sesión…');
+  FB.signInAnonymously(FB.auth).catch(e=>{
+    console.error(e); setBadge('error auth: '+(e.code||e.message), true);
+  });
+
+  FB.onAuthStateChanged(FB.auth, async (user)=>{
+    UID = user?.uid || null;
+    setBadge(UID ? ('UID listo: '+UID) : 'sin UID', !UID);
+
+    FB.onValue(FB.base('meta/adminUid'), (snap)=>{ ADMIN_UID = snap.val() || null; updateAdminUI(); });
+    FB.onValue(FB.base('lock'), (snap)=>{ LOCKED = !!snap.val(); updateLockUI(); enforceLocks(); });
+    FB.onValue(FB.base('meta/problem'), (snap)=>{ ui.problem.value = snap.val() || ''; refresh(true); });
+
+    // causas (incluye priority)
+    FB.onValue(FB.base('causes'), (snap)=>{
+      const all = [];
+      const val = snap.val() || {};
+      for(const u of Object.values(val)){
+        for(const rec of Object.values(u||{})){
+          all.push({ ...rec, priority: Number(rec.priority ?? 3) });
+        }
+      }
+      const db = loadDB(); db.causes = all; saveDB(db); refresh(true);
+    });
+
+    FB.onValue(FB.base('links'), (snap)=>{
+      const all = [];
+      const val = snap.val() || {};
+      for(const u of Object.values(val)){
+        for(const rec of Object.values(u||{})){ all.push({aKey:rec.aKey,bKey:rec.bKey}); }
+      }
+      const db = loadDB(); db.links = all; saveDB(db); refresh(false);
+    });
+  });
+
+  btnPing?.addEventListener('click', async ()=>{
+    try{
+      if(!UID) return setBadge('sin UID todavía…', true);
+      await FB.set(FB.push(FB.base('debug')), { at: Date.now(), uid: UID, note: 'ping' });
+      setBadge('escritura OK (debug)');
+    }catch(e){ console.error(e); setBadge('error al escribir: '+(e.code||e.message), true); }
+  });
+  btnLeer?.addEventListener('click', async ()=>{
+    try{ const snap = await FB.get(FB.base('meta/problem')); setBadge('lectura OK: '+JSON.stringify(snap.val())); }
+    catch(e){ console.error(e); setBadge('error al leer: '+(e.code||e.message), true); }
+  });
+}
+
+/* ===== helpers admin/lock ===== */
+function isAdmin(){ return UID && ADMIN_UID && UID === ADMIN_UID; }
+function updateAdminUI(){
+  ui.btnAdminClaim.style.display = ADMIN_UID ? 'none' : 'inline-block';
+  ui.btnToggleLock.style.display = isAdmin() ? 'inline-block' : 'none';
+}
+function updateLockUI(){
+  ui.lockBadge.textContent = LOCKED ? 'capturas: cerradas' : 'capturas: abiertas';
+  ui.lockBadge.style.background = LOCKED ? '#ef4444' : '#0b1220';
+}
+function enforceLocks(){
+  const blocked = LOCKED && !isAdmin();
+  ui.btnInsert.disabled = blocked;
+  ui.btnConnect.disabled = blocked;
+  ui.causeInput.disabled = blocked;
+  ui.selPrio.disabled = blocked;
+}
+
+/* ===== acciones admin ===== */
+ui.btnAdminClaim.addEventListener('click', async ()=>{
+  if(!FB || !UID) return alert('Firebase no listo o sin sesión');
+  const snap = await FB.get(FB.base('meta/adminUid'));
+  if(snap.exists()) return alert('ya hay admin asignado');
+  await FB.set(FB.base('meta/adminUid'), UID);
+});
+ui.btnToggleLock.addEventListener('click', async ()=>{
+  if(!FB || !isAdmin()) return;
+  await FB.set(FB.base('lock'), !LOCKED);
+});
+
+/* ===== posiciones y selección ===== */
+const pos = new Map();
+let selection = null;
+
+/* ===== problema central (solo admin en nube) ===== */
+const commitProblem = debounce(async ()=>{
+  const txt = ui.problem.value.trim();
+  if(FB && !isAdmin()){
+    const snap = await FB.get(FB.base('meta/problem'));
+    ui.problem.value = snap.val() || '';
+    alert('solo el admin puede cambiar el problema central');
+    return;
+  }
+  if(FB && isAdmin()){ await FB.set(FB.base('meta/problem'), txt); }
+  refresh(true);
+}, 400);
+ui.problem.addEventListener('input', commitProblem);
+
+/* ===== Modal para elegir nodo destino cuando prioridad < 5 ===== */
+let pendingSourceKey = null; // key normalizada de la causa recién creada
+
+function openLinkModal(sourceKey){
+  pendingSourceKey = sourceKey;
+  const db = loadDB();
+  const keys = new Map(); // key -> etiqueta
+  for(const r of db.causes){
+    const k = norm(r.cause);
+    if(!k || k===sourceKey) continue;
+    if(!keys.has(k) || r.cause.trim().length > (keys.get(k)||'').length){
+      keys.set(k, r.cause.trim());
+    }
+  }
+  ui.linkTargetSelect.innerHTML = '';
+  if(keys.size===0){
+    alert('no hay otros nodos aún para enlazar. se guardó la causa sin enlace');
+    pendingSourceKey = null;
+    return;
+  }
+  for(const [k,label] of Array.from(keys.entries()).sort((a,b)=>a[1].localeCompare(b[1],'es'))){
+    const opt = document.createElement('option'); opt.value=k; opt.textContent=label;
+    ui.linkTargetSelect.appendChild(opt);
+  }
+  ui.linkModal.classList.add('open');
+  ui.linkModal.setAttribute('aria-hidden','false');
+}
+
+function closeLinkModal(){
+  ui.linkModal.classList.remove('open');
+  ui.linkModal.setAttribute('aria-hidden','true');
+  pendingSourceKey = null;
+}
+ui.btnCancelLink.addEventListener('click', ()=> closeLinkModal());
+ui.btnConfirmLink.addEventListener('click', async ()=>{
+  if(!pendingSourceKey) return closeLinkModal();
+  const targetKey = ui.linkTargetSelect.value;
+  if(!targetKey){ alert('elige un nodo'); return; }
+  // guarda enlace local
+  const db = loadDB();
+  const exists = (db.links||[]).some(L =>
+    (L.aKey===pendingSourceKey && L.bKey===targetKey) ||
+    (L.aKey===targetKey && L.bKey===pendingSourceKey)
+  );
+  if(!exists){
+    db.links.push({aKey: pendingSourceKey, bKey: targetKey});
+    saveDB(db); refresh(false);
+    // nube
+    if(FB && UID && (!LOCKED || isAdmin())){
+      try{ await FB.set(FB.push(FB.base(`links/${UID}`)), {aKey: pendingSourceKey, bKey: targetKey}); }
+      catch(e){ console.error('link nube', e); }
+    }
+  }
+  closeLinkModal();
+});
+
+/* ===== insertar causa: LOCAL y luego nube. Si prio<5 abrir modal ===== */
+ui.btnInsert.addEventListener('click', async ()=>{
+  const cause = ui.causeInput.value.trim();
+  const priority = Math.max(1, Math.min(5, Number(ui.selPrio.value||3)));
+  if(!cause) return alert('escribe una causa');
+
+  const now = new Date().toISOString();
+  const dbLocal = loadDB();
+  const rec = {
+    id: Date.now()+Math.random(),
+    user:(ui.user?.value||'').trim()||null,
+    cause, priority, created_at:now
+  };
+  dbLocal.causes.push(rec);
+  saveDB(dbLocal);
+  ui.causeInput.value=''; ui.causeInput.focus();
+  refresh(true);
+
+  const newKey = norm(cause);
+  if(priority < 5){ // si es 1..4 fuerza elegir nodo destino
+    openLinkModal(newKey);
+  }
+  // nube con reglas
+  if(FB && UID){
+    if(LOCKED && !isAdmin()) return;
+    if(!isAdmin()){
+      const snap = await FB.get(FB.base(`causes/${UID}`));
+      const count = snap.exists() ? Object.keys(snap.val()).length : 0;
+      if(count >= 5) return;
+    }
+    try{
+      await FB.set(FB.push(FB.base(`causes/${UID}`)), rec);
+    }catch(e){ console.error('error subiendo a nube', e); }
+  }
+});
+
+/* ===== exportar / importar local ===== */
+document.getElementById('btnExport').addEventListener('click', ()=>{
+  const blob = new Blob([JSON.stringify(loadDB(), null, 2)], {type:'application/json'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download='diagrama_interrelacion.json'; a.click();
+  URL.revokeObjectURL(a.href);
+});
+ui.fileImport.addEventListener('change', async e=>{
+  const f = e.target.files[0]; if(!f) return;
+  try{
+    const obj = JSON.parse(await f.text());
+    if(!Array.isArray(obj.causes)) throw new Error();
+    if(!Array.isArray(obj.links)) obj.links=[];
+    if(typeof obj.problem!=='string') obj.problem='';
+    obj.causes = obj.causes.map(r=>({...r, priority:Number(r.priority??3)}));
+    saveDB(obj); ui.problem.value = obj.problem||''; pos.clear();
+    refresh(true);
+  }catch{ alert('no pude importar el json'); }
+  finally{ e.target.value=''; }
+});
+ui.btnClear.addEventListener('click', ()=>{
+  if(!confirm('esto borra SOLO lo local de este navegador')) return;
+  saveDB({problem:'', causes:[], links:[]}); ui.problem.value=''; pos.clear(); refresh(true);
+});
+
+/* ===== sliders ===== */
+ui.focusMode.addEventListener('change', ()=> refresh(true));
+ui.topN.addEventListener('input', ()=>{ ui.topNLabel.textContent = `${ui.topN.value} causas`; refresh(true); });
+ui.rngLink.addEventListener('input', ()=> refresh(false));
+
+/* ===== agregación (con prioridad) ===== */
+function aggregate(){
+  const db = loadDB();
+  const groups = new Map();
+  for(const r of db.causes){
+    const k = norm(r.cause); if(!k) continue;
+    const pr = Number(r.priority ?? 3);
+    const g = groups.get(k) || {key:k, label:r.cause.trim(), count:0, prioSum:0, prioCount:0};
+    g.count++;
+    g.prioSum += pr; g.prioCount++;
+    if(r.cause.trim().length>g.label.length) g.label=r.cause.trim();
+    groups.set(k,g);
+  }
+  let nodes = Array.from(groups.values()).map((g,i)=>{
+    const avgPrio = g.prioCount? (g.prioSum/g.prioCount) : 3;
+    const m = pos.get(g.key);
+    return { id:i, key:g.key, name:g.label, count:g.count, avgPrio, type:'cause', x:m?.x, y:m?.y, fx:m?.fx, fy:m?.fy };
+  });
+  nodes.sort((a,b)=> b.count-a.count || b.avgPrio-a.avgPrio);
+
+  const focus = ui.focusMode.checked, topN = Number(ui.topN.value);
+  if(focus && nodes.length>topN){ nodes = nodes.slice(0, topN); nodes.forEach((n,i)=> n.id=i); }
+
+  const key2node = new Map(nodes.map(n=>[n.key,n]));
+  const probTxt = (ui.problem.value||'').trim();
+  let problemNode = null;
+  if(probTxt){
+    const m = pos.get('__problem__');
+    problemNode = { id:nodes.length, key:'__problem__', name:probTxt, count:0, avgPrio:5, type:'problem', x:m?.x, y:m?.y, fx:m?.fx, fy:m?.fy };
+  }
+
+  const links = [];
+
+  // Enlace automático de causas -> problema solo si prioridad promedio >= 3
+  if (problemNode) {
+    const mean = Math.max(1, nodes.reduce((s,n)=> s+n.count, 0) / Math.max(1, nodes.length));
+    for (const n of nodes) {
+      if (n.type === 'cause' && (n.avgPrio ?? 3) >= 3) {
+        links.push({ source: n.id, target: problemNode.id, kind: 'toProblem', weight: 1 + n.count/mean });
+      }
+    }
+  }
+
+  // Enlaces entre causas creados por usuarios
+  for(const L of (db.links||[])){
+    const a = key2node.get(L.aKey), b = key2node.get(L.bKey);
+    if(a && b && a.key!==b.key){
+      links.push({source:a.id, target:b.id, kind:'betweenCauses', aKey:a.key, bKey:b.key});
+    }
+  }
+
+  if(problemNode) nodes.push(problemNode);
+  return { nodes, links, problemId: problemNode ? problemNode.id : null };
+}
+
+/* ===== colores y tamaños por prioridad ===== */
+function prioColor(p){
+  const c = Math.round(Math.max(1,Math.min(5, Number(p)||3)));
+  switch(c){
+    case 1: return '#9CA3AF';
+    case 2: return '#93c5fd';
+    case 3: return '#38bdf8';
+    case 4: return '#22d3ee';
+    case 5: return '#06b6d4';
+    default: return '#38bdf8';
+  }
+}
+
+/* ===== Excel ===== */
+function buildExcelData(){
+  const db = loadDB();
+  const groups = new Map();
+  for (const r of db.causes) {
+    const k = norm(r.cause); if (!k) continue;
+    const pr = Number(r.priority ?? 3);
+    const g = groups.get(k) || { label: r.cause.trim(), count: 0, prioSum: 0, prioCount: 0 };
+    g.count++; g.prioSum += pr; g.prioCount++;
+    if (r.cause.trim().length > g.label.length) g.label = r.cause.trim();
+    groups.set(k, g);
+  }
+
+  const neighbors = new Map(); for (const k of groups.keys()) neighbors.set(k, new Set());
+  for (const L of (db.links || [])) {
+    if (groups.has(L.aKey) && groups.has(L.bKey)) {
+      neighbors.get(L.aKey).add(L.bKey); neighbors.get(L.bKey).add(L.aKey);
+    }
+  }
+
+  const problemExists = (ui.problem.value || '').trim().length > 0;
+
+  const nodeRows = Array.from(groups.entries())
+    .sort((a,b)=> b[1].count - a[1].count)
+    .map(([key,g])=>{
+      const rel = Array.from(neighbors.get(key)||[])
+        .map(k=> groups.get(k)?.label || k)
+        .sort((a,b)=> a.localeCompare(b,'es')).join(', ');
+
+      const prAvg = g.prioCount ? (g.prioSum / g.prioCount) : 3;
+      const linkToProblem = problemExists && prAvg >= 3 ? 'Sí' : 'No';
+
+      return {
+        'Causa': g.label,
+        'Frecuencia': g.count,
+        'Prioridad_promedio': Number(prAvg.toFixed(2)),
+        'Conectada_con': rel,
+        'Tiene_link_al_problema': linkToProblem
+      };
+    });
+
+  const linkRows = (db.links||[]).filter(L=>groups.has(L.aKey)&&groups.has(L.bKey))
+    .map(L=>({ 'Origen': groups.get(L.aKey).label, 'Destino': groups.get(L.bKey).label }));
+
+  return { nodeRows, linkRows };
+}
+function autosize(ws){
+  const range = XLSX.utils.decode_range(ws['!ref']||'A1'); const cols=[];
+  for(let C=range.s.c; C<=range.e.c; C++){ let wch=10;
+    for(let R=range.s.r; R<=range.e.r; R++){ const cell=ws[XLSX.utils.encode_cell({r:R,c:C})]; if(!cell||cell.v==null) continue; const len=String(cell.v).length; if(len>wch) wch=len; }
+    cols.push({wch:Math.min(wch+2,80)});
+  }
+  ws['!cols']=cols;
+}
+document.getElementById('btnExcel').addEventListener('click', ()=>{
+  try{
+    const wb = XLSX.utils.book_new();
+    const {nodeRows, linkRows} = buildExcelData();
+    const ws1 = XLSX.utils.json_to_sheet(nodeRows, {header:['Causa','Frecuencia','Prioridad_promedio','Conectada_con','Tiene_link_al_problema']}); autosize(ws1);
+    const ws2 = XLSX.utils.json_to_sheet(linkRows, {header:['Origen','Destino']}); autosize(ws2);
+    XLSX.utils.book_append_sheet(wb, ws1, 'Nodos');
+    XLSX.utils.book_append_sheet(wb, ws2, 'Enlaces');
+    XLSX.writeFile(wb, 'nodriza_grafo.xlsx');
+  }catch(e){ console.error(e); alert('no pude crear el excel'); }
+});
+
+/* ===== listas ===== */
+function renderList(){
+  const db = loadDB();
+  const rows = [...db.causes].sort((a,b)=> (b.created_at||'').localeCompare(a.created_at||'')).slice(0,180);
+  ui.lista.innerHTML='';
+  for(const r of rows){
+    const li=document.createElement('li');
+    const pr = Number(r.priority ?? 3);
+    li.innerHTML = `<span>${r.cause}</span><span class="badge">p${pr}</span>`;
+    ui.lista.appendChild(li);
+  }
+}
+function renderTop(nodes){
+  const body = ui.topTableBody; body.innerHTML='';
+  const rows = nodes.filter(n=>n.type==='cause').slice(0, Number(ui.topN.value));
+  rows.forEach((n,i)=>{
+    const tr=document.createElement('tr');
+    tr.innerHTML=`<td>${i+1}</td><td>${n.name}</td><td>${n.count}</td><td>${n.avgPrio?.toFixed(1)||'–'}</td>`;
+    body.appendChild(tr);
+  });
+}
+
+/* ===== Grafo / estado de interacción ===== */
+let sim, gZoom;
+let tempLine = null;
+let connectMode = false;
+let pendingSource = null;
+let linkSel = null;
+let nodeSel = null;
+
+function clearSelection(){
+  selection = null;
+  if(linkSel){ linkSel.classed('selectedLink', false); linkSel=null; }
+  if(nodeSel){ nodeSel.classed('selected', false); nodeSel=null; }
+}
+
+function setupSVG(){
+  const svg = ui.svg;
+  svg.attr('width','100%').attr('height','80vh'); svg.selectAll('*').remove();
+  const defs = svg.append('defs');
+  defs.append('marker').attr('id','arrow').attr('viewBox','0 -5 10 10')
+    .attr('refX',14).attr('refY',0).attr('markerWidth',6).attr('markerHeight',6)
+    .attr('orient','auto').append('path').attr('d','M0,-5L10,0L0,5').attr('fill','#94a3b8');
+  gZoom = svg.append('g');
+  svg.call(d3.zoom().scaleExtent([0.5,3]).on('zoom', e=> gZoom.attr('transform', e.transform)));
+
+  svg.on('mousemove', (ev)=>{
+    if(!connectMode || !pendingSource || !tempLine) return;
+    const [mx,my] = d3.pointer(ev, gZoom.node());
+    tempLine.attr('x2', mx).attr('y2', my);
+  });
+  svg.on('mouseup', ()=>{
+    if(connectMode && pendingSource){ killTemp(); pendingSource=null; }
+  });
+  svg.on('click', ()=> clearSelection());
+}
+
+function drawGraph({ bump } = { bump: false }){
+  const {nodes,links,problemId} = aggregate();
+  setupSVG();
+
+  const svgNode = document.getElementById('graph');
+  const w = svgNode.clientWidth || 800, h = svgNode.clientHeight || 560;
+
+  const sizeBase = d3.scaleSqrt()
+    .domain([1, d3.max(nodes.filter(n=>n.type==='cause'), d=>d.count)||1])
+    .range([12, 36]);
+
+  const link = gZoom.append('g').attr('stroke','#94a3b8').attr('stroke-opacity',0.75)
+    .selectAll('line').data(links).enter().append('line')
+    .attr('stroke-width', d=> d.kind==='toProblem'?1.2:1.6)
+    .attr('marker-end','url(#arrow)')
+    .on('contextmenu', async (event,d)=>{
+      event.preventDefault();
+      if(d.kind!=='betweenCauses') return;
+      if(FB){
+        if(isAdmin()){
+          const all = await FB.get(FB.base('links'));
+          const ops=[];
+          if(all.exists()){
+            for(const [uid, group] of Object.entries(all.val())){
+              for(const [k,rec] of Object.entries(group||{})){
+                if((rec.aKey===d.aKey && rec.bKey===d.bKey)||(rec.aKey===d.bKey && rec.bKey===d.aKey)){
+                  ops.push(FB.remove(FB.base(`links/${uid}/${k}`)));
+                }
+              }
+            }
+          }
+          await Promise.all(ops);
+        }else if(UID){
+          const mine = await FB.get(FB.base(`links/${UID}`));
+          if(mine.exists()){
+            for(const [k,rec] of Object.entries(mine.val())){
+              if((rec.aKey===d.aKey && rec.bKey===d.bKey)||(rec.aKey===d.bKey && rec.bKey===d.aKey)){
+                await FB.remove(FB.base(`links/${UID}/${k}`));
+              }
+            }
+          }
+        }
+      }
+      const db = loadDB();
+      db.links = (db.links||[]).filter(x => !((x.aKey===d.aKey && x.bKey===d.bKey)||(x.aKey===d.bKey && x.bKey===d.aKey)));
+      saveDB(db); refresh(false);
+    })
+    .on('click', function(event, d){
+      clearSelection();
+      if(d.kind==='betweenCauses'){
+        linkSel = d3.select(this).classed('selectedLink', true);
+        selection = {type:'link', aKey:d.aKey, bKey:d.bKey};
+      }
+      event.stopPropagation();
+    });
+
+  const node = gZoom.append('g').selectAll('g').data(nodes).enter().append('g')
+    .call(d3.drag()
+      .on('start', (e,d)=>{ if(!e.active) sim.alphaTarget(0.3).restart(); d.fx=d.x; d.fy=d.y; })
+      .on('drag', (e,d)=>{ d.fx=e.x; d.fy=e.y; })
+      .on('end',  (e,d)=>{ if(!e.active) sim.alphaTarget(0); if(d.type!=='problem'){ d.fx=null; d.fy=null; } })
+    )
+    .style('cursor','pointer')
+    .on('mousedown', (e,d)=> startConnect(e,d))
+    .on('mouseup', (e,d)=> endConnect(e,d))
+    .on('click', function(event,d){
+      clearSelection();
+      if(d.type!=='problem'){ nodeSel = d3.select(this).classed('selected', true); selection = {type:'node', key:d.key}; }
+      event.stopPropagation();
+    });
+
+  node.append('circle')
+    .attr('r', d=>{
+      if(d.type==='problem') return 42;
+      const boost = 0.8 + 0.1 * (d.avgPrio ?? 3);
+      return sizeBase(d.count) * boost;
+    })
+    .attr('fill', d=> d.type==='problem' ? '#60a5fa' : prioColor(d.avgPrio))
+    .attr('stroke', d=> d.type==='problem' ? '#1e40af' : '#0b1220')
+    .attr('stroke-width', d=> d.type==='problem' ? 3 : 2);
+
+  node.append('text')
+    .text(d=> d.name.length>30? d.name.slice(0,30)+'…' : d.name)
+    .attr('x',0).attr('y', d=>{
+      if(d.type==='problem') return 58;
+      const r = (sizeBase(d.count)*(0.8+0.1*(d.avgPrio??3)));
+      return -r - 10;
+    })
+    .attr('text-anchor','middle').attr('fill','#cbd5e1').attr('font-size','12px');
+
+  node.append('text')
+    .text(d=> d.type==='cause' ? `p${(d.avgPrio||3).toFixed(1)}` : '')
+    .attr('x',0).attr('y', d=> d.type==='problem' ? 0 : 4)
+    .attr('text-anchor','middle').attr('fill','#94a3b8').attr('font-size','10px');
+
+  nodes.forEach(n=>{
+    if(n.x==null || n.y==null){
+      n.x = w/2 + (Math.random()-0.5)*120;
+      n.y = h/2 + (Math.random()-0.5)*120;
+    }
+  });
+
+  sim = d3.forceSimulation(nodes)
+    .force('link', d3.forceLink(links).id(d=>d.id)
+      .distance(d=> d.target.type==='problem' ? Number(ui.rngLink.value)+40 : Number(ui.rngLink.value))
+      .strength(d=> d.kind==='toProblem'?0.25:0.18))
+    .force('charge', d3.forceManyBody().strength(-420))
+    .force('center', d3.forceCenter(w/2, h/2))
+    .force('collide', d3.forceCollide().radius(d=>{
+      if(d.type==='problem') return 50;
+      const r = (sizeBase(d.count)*(0.8+0.1*(d.avgPrio??3)));
+      return Math.max(r+18, 22);
+    }));
+
+  if(problemId!==null){
+    const hasMemo = pos.has('__problem__');
+    const p = nodes.find(n=>n.id===problemId);
+    if(!hasMemo){ p.fx=w/2; p.fy=h/2; }
+  }
+
+  sim.alpha(bump?1:0.2).restart();
+  sim.on('tick', ()=>{
+    link.attr('x1', d=>d.source.x).attr('y1', d=>d.source.y).attr('x2', d=>d.target.x).attr('y2', d=>d.target.y);
+    node.attr('transform', d=>`translate(${d.x},${d.y})`);
+    nodes.forEach(n=> pos.set(n.key, {x:n.x, y:n.y, fx:n.fx, fy:n.fy}));
+  });
+}
+
+/* ===== conexiones manuales (modo conectar) ===== */
+function startConnect(event,d){
+  if(!connectMode || d.type!=='cause') return;
+  pendingSource = d;
+  const [mx,my] = d3.pointer(event, gZoom.node());
+  tempLine = gZoom.append('line')
+    .attr('class','tempLine').attr('x1', d.x).attr('y1', d.y).attr('x2', mx).attr('y2', my)
+    .attr('stroke','#34d399').attr('stroke-dasharray','4 4').attr('stroke-width',2).attr('marker-end','url(#arrow)');
+}
+function endConnect(event,d){
+  if(!connectMode || !pendingSource) return;
+  if(d.type!=='cause'){ killTemp(); pendingSource=null; return; }
+  if(pendingSource.id!==d.id){
+    const db = loadDB();
+    const A=pendingSource.key, B=d.key;
+    const exists = (db.links||[]).some(x => (x.aKey===A && x.bKey===B)||(x.aKey===B && x.bKey===A));
+    if(!exists){
+      db.links.push({aKey:A,bKey:B});
+      saveDB(db);
+      refresh(false);
+      if(FB && UID && (!LOCKED || isAdmin())){
+        FB.set(FB.push(FB.base(`links/${UID}`)), { aKey:A, bKey:B }).catch(console.error);
+      }
+    }
+  }
+  killTemp(); pendingSource=null;
+  drawGraph({bump:false});
+}
+function killTemp(){ if(tempLine){ tempLine.remove(); tempLine=null; } }
+ui.btnConnect.addEventListener('click', ()=>{
+  connectMode = !connectMode;
+  ui.btnConnect.classList.toggle('on', connectMode);
+  ui.connectStatus.textContent = `modo conectar: ${connectMode ? 'encendido' : 'apagado'}`;
+});
+
+/* ===== helpers de borrado (NUEVO) ===== */
+async function deleteSelectedLink(){
+  if(!selection || selection.type!=='link') return alert('selecciona una conexión primero');
+  // nube
+  if(FB){
+    if(isAdmin()){
+      const all = await FB.get(FB.base('links'));
+      const ops=[];
+      if(all.exists()){
+        for(const [uid, group] of Object.entries(all.val()||{})){
+          for(const [k,rec] of Object.entries(group||{})){
+            if(
+              (rec.aKey===selection.aKey && rec.bKey===selection.bKey) ||
+              (rec.aKey===selection.bKey && rec.bKey===selection.aKey)
+            ){
+              ops.push(FB.remove(FB.base(`links/${uid}/${k}`)));
+            }
+          }
+        }
+      }
+      await Promise.all(ops);
+    } else if(UID){
+      const mine = await FB.get(FB.base(`links/${UID}`));
+      if(mine.exists()){
+        for(const [k,rec] of Object.entries(mine.val()||{})){
+          if(
+            (rec.aKey===selection.aKey && rec.bKey===selection.bKey) ||
+            (rec.aKey===selection.bKey && rec.bKey===selection.aKey)
+          ){
+            await FB.remove(FB.base(`links/${UID}/${k}`));
+          }
+        }
+      }
+    }
+  }
+  // local
+  const db = loadDB();
+  db.links = (db.links||[]).filter(x => !(
+    (x.aKey===selection.aKey && x.bKey===selection.bKey) ||
+    (x.aKey===selection.bKey && x.bKey===selection.aKey)
+  ));
+  saveDB(db); refresh(false); clearSelection();
+}
+
+async function deleteSelectedNode(){
+  if(!selection || selection.type!=='node') return alert('selecciona un nodo primero');
+  if(selection.key==='__problem__') return alert('no puedes borrar el problema central aquí');
+  // nube
+  if(FB){
+    if(isAdmin()){
+      const all = await FB.get(FB.base('causes'));
+      const ops=[];
+      if(all.exists()){
+        for(const [uid, group] of Object.entries(all.val()||{})){
+          for(const [k,rec] of Object.entries(group||{})){
+            if(norm(rec.cause) === selection.key){
+              ops.push(FB.remove(FB.base(`causes/${uid}/${k}`)));
+            }
+          }
+        }
+      }
+      await Promise.all(ops);
+    } else if(UID){
+      const my = await FB.get(FB.base(`causes/${UID}`));
+      const ops=[];
+      if(my.exists()){
+        for(const [k,rec] of Object.entries(my.val()||{})){
+          if(norm(rec.cause) === selection.key){
+            ops.push(FB.remove(FB.base(`causes/${UID}/${k}`)));
+          }
+        }
+      }
+      await Promise.all(ops);
+    }
+  }
+  // local
+  const db = loadDB();
+  db.causes = db.causes.filter(r => norm(r.cause) !== selection.key);
+  db.links  = (db.links||[]).filter(L => L.aKey!==selection.key && L.bKey!==selection.key);
+  saveDB(db); refresh(false); clearSelection();
+}
+
+/* ===== teclas ===== */
+window.addEventListener('keydown', async (e)=>{
+  const isCtrl = e.ctrlKey || e.metaKey;
+  if(isCtrl && (e.key==='z' || e.key==='Z')){ e.preventDefault(); return; }
+  if(isCtrl && (e.key==='y' || e.key==='Y')){ e.preventDefault(); return; }
+
+  if(e.key === 'Delete'){
+    if(!selection) return;
+
+    // borrar ENLACE
+    if(selection.type==='link'){
+      await deleteSelectedLink();
+      return;
+    }
+
+    // borrar NODO
+    if(selection.type==='node' && selection.key!=='__problem__'){
+      await deleteSelectedNode();
+    }
+  } else if(e.key === 'Escape'){
+    clearSelection();
+  }
+});
+
+/* ===== listeners de botones de borrado (NUEVO) ===== */
+ui.btnDelLink.addEventListener('click', ()=> deleteSelectedLink());
+ui.btnDelNode.addEventListener('click', ()=> deleteSelectedNode());
+
+/* ===== render ===== */
+function render(){
+  renderList();
+  const agg = aggregate();
+  renderTop(agg.nodes);
+  drawGraph({bump:false});
+}
+function refresh(bump=false){
+  renderList();
+  const agg = aggregate();
+  renderTop(agg.nodes);
+  drawGraph({bump});
+}
+
+/* arranque */
+ui.topNLabel.textContent = `${ui.topN.value} causas`;
+window.addEventListener('resize', ()=> drawGraph({bump:false}));
+refresh(true);
+// made by jesuscarreonmorales
+</script>
+</body>
+</html>
